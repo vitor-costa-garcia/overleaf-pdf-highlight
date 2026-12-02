@@ -1,0 +1,15 @@
+{
+  "manifest_version": 2,
+  "name": "Overleaf comments in PDF",
+  "version": "0.1",
+  "description": "Highlights Overleaf review comments on the compiled PDF.",
+  "content_scripts": [
+    {
+      "matches": ["https://www.overleaf.com/project/*"],
+      "js": ["content.js"]
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": { "id": "overleaf-comments-pdf@local" }
+  }
+}

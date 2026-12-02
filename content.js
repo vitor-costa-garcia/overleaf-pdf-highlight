@@ -1,0 +1,126 @@
+const project = location.pathname.split('/')[2];
+const get = typeof content !== 'undefined' ? content.fetch.bind(content) : fetch;
+const editorId = crypto.randomUUID();
+let build = null;
+let marks = [];
+
+const words = s => s
+  .replace(/(^|[^\\])%.*$/gm, '$1')
+  .replace(/\\(cite|ref|eqref|label|url)\*?(\[[^\]]*\])?\{[^}]*\}/g, ' ')
+  .replace(/\$[^$]*\$/g, ' ')
+  .replace(/\\[a-zA-Z]+/g, ' ')
+  .toLowerCase().match(/\p{L}{3,}/gu) || [];
+
+const pathOf = id => {
+  const parts = [];
+  let e = document.querySelector(`.entity[data-file-id="${id}"]`);
+  for (; e; e = e.parentElement.closest('.entity[data-file-type="folder"]')) parts.unshift(e.querySelector('.item-name').textContent);
+  return parts.join('/');
+};
+
+async function load() {
+  const a = document.querySelector('a[href*="/build/"][href*="output.pdf"]');
+  if (!a) return;
+  const url = new URL(a.href);
+  const b = url.pathname.split('/build/')[1].split('/')[0];
+  if (b === build) return;
+  build = b;
+  const [ranges, threads] = await Promise.all(['ranges', 'threads'].map(p => get(`/project/${project}/${p}`).then(r => r.json())));
+  const next = [];
+  for (const doc of ranges) {
+    const comments = (doc.ranges.comments || []).filter(c => threads[c.op.t] && !threads[c.op.t].resolved);
+    const path = pathOf(doc.id);
+    if (!comments.length || !path) continue;
+    const text = await get(`/Project/${project}/doc/${doc.id}/download`).then(r => r.text());
+    next.push(...await Promise.all(comments.map(async ({ op }) => {
+      const boxes = (await Promise.all([...new Set([op.p, op.p + op.c.length])].map(async i => {
+        const before = text.slice(0, i).split('\n');
+        const r = await get(`/project/${project}/sync/code?file=${encodeURIComponent(path)}&line=${before.length}&column=${before.at(-1).length}&buildId=${b}&clsiserverid=${url.searchParams.get('clsiserverid')}&editorId=${editorId}`);
+        return r.ok ? (await r.json()).pdf : [];
+      }))).flat();
+      const label = threads[op.t].messages.map(m => `${m.user.first_name}: ${m.content}`).join('\n');
+      return { boxes, words: words(op.c || text.slice(op.p, op.p + 60)), point: !op.c, label };
+    })));
+  }
+  marks = next;
+  document.querySelectorAll('.olc-layer').forEach(e => e.remove());
+  draw();
+}
+
+function draw() {
+  for (const page of document.querySelectorAll('.pdfViewer .page')) {
+    const tl = page.querySelector('.textLayer');
+    if (!tl || !tl.children.length) continue;
+    let layer = page.querySelector('.olc-layer');
+    if (layer && layer.tl === tl && layer.n === tl.children.length) continue;
+    layer?.remove();
+    layer = document.createElement('div');
+    layer.className = 'olc-layer';
+    layer.tl = tl;
+    layer.n = tl.children.length;
+    layer.style.cssText = 'position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply';
+    tl.before(layer);
+
+    const [W, H] = page.getAttribute('style').match(/[\d.]+(?=px)/g).map(Number);
+    const pr = page.getBoundingClientRect();
+    const rel = r => ({ x: (r.left - pr.left) / pr.width, y: (r.top - pr.top) / pr.height, w: r.width / pr.width, h: r.height / pr.height });
+    const add = p => {
+      const d = document.createElement('div');
+      d.style.cssText = `position:absolute;left:${p.x * 100}%;top:${p.y * 100}%;width:${p.w * 100}%;height:${p.h * 100}%;background:#ffe066`;
+      layer.append(d);
+    };
+    const spans = [...tl.querySelectorAll('span')].filter(s => !s.children.length);
+    const flat = spans.flatMap((s, i) => [...s.textContent.toLowerCase().matchAll(/\p{L}{3,}/gu)].map(r => [r[0], i, r.index]));
+    const size = spans.map(s => parseFloat(s.style.getPropertyValue('--font-height')));
+
+    for (const m of marks) {
+      const boxes = m.boxes.filter(b => b.page == page.dataset.pageNumber);
+      if (!boxes.length) continue;
+      const w = m.words, n = w.length;
+      const align = (k, from, upto) => {
+        let j = k;
+        const ks = [], s0 = size[flat[k][1]];
+        for (const x of w.slice(from, upto)) {
+          const q = flat.slice(j, j + 6).findIndex(f => f[0] === x && Math.abs(size[f[1]] / s0 - 1) < 0.15);
+          if (q >= 0) { ks.push(j + q); j += q + 1; }
+        }
+        return ks;
+      };
+      let best = null;
+      flat.forEach(([x, i], k) => {
+        const from = w.slice(0, 3).indexOf(x);
+        if (from < 0) return;
+        const p = rel(spans[i].getBoundingClientRect()), y = p.y + p.h / 2;
+        const d = Math.min(...boxes.map(b => Math.hypot(
+          Math.max(b.h / W - p.x, 0, p.x - (b.h + b.width) / W),
+          Math.max((b.v - b.height) / H - y, 0, y - b.v / H))));
+        if (d > 0.1) return;
+        const hit = align(k, from, from + 8).length;
+        if (!best || hit > best.hit || (hit === best.hit && d < best.d)) best = { k, from, hit, d };
+      });
+      if (best && best.hit >= Math.min(3, n - best.from)) {
+        const ks = m.point ? [best.k] : align(best.k, best.from, n);
+        const [, i0, c0] = flat[ks[0]];
+        const [last, i1, c1] = flat[ks.at(-1)];
+        for (const i of new Set(ks.map(k => flat[k][1]))) {
+          const t = spans[i].firstChild;
+          if (!t) continue;
+          const r = document.createRange();
+          r.setStart(t, i === i0 ? c0 : 0);
+          r.setEnd(t, i === i1 ? c1 + last.length : t.length);
+          const sr = spans[i].getBoundingClientRect();
+          for (const rc of r.getClientRects()) add(rel({ left: rc.left, top: sr.top, width: rc.width, height: sr.height }));
+          spans[i].title = m.label;
+        }
+      } else {
+        for (const b of boxes) add({ x: b.h / W, y: (b.v - b.height) / H, w: b.width / W, h: b.height / H });
+      }
+    }
+  }
+}
+
+let timer;
+new MutationObserver(() => {
+  clearTimeout(timer);
+  timer = setTimeout(() => { load(); draw(); }, 300);
+}).observe(document.body, { childList: true, subtree: true });
