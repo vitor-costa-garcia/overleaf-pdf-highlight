@@ -1,15 +1,29 @@
 # overleaf-pdf-highlight
 
-A Firefox extension that highlights Overleaf review comments on the compiled PDF, not just in the code editor. Hover over highlighted text to read the comment thread.
+A browser extension for Firefox and Chrome that highlights Overleaf review comments on the compiled PDF, not just in the code editor. Hover over highlighted text to read the comment thread.
 
 ## Setup
 
-1. Clone or download this repository.
-2. In Firefox, open `about:debugging#/runtime/this-firefox`.
-3. Click **Load Temporary Add-on…** and select `manifest.json` from this folder.
-4. Open (or reload) your project on overleaf.com. Highlights appear after the PDF is compiled.
+First clone or download this repository.
 
-Temporary add-ons are removed when Firefox restarts, so repeat step 3 after a restart. After pulling changes, click **Reload** on the extension in the same page.
+### Chrome (and other Chromium browsers)
+
+1. Open `chrome://extensions`.
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and select this folder.
+4. Open (or reload) your project on overleaf.com.
+
+The extension stays installed after Chrome restarts. After pulling changes, click the reload icon on the extension's card.
+
+### Firefox
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on…** and select `manifest.json` from this folder.
+3. Open (or reload) your project on overleaf.com.
+
+Temporary add-ons are removed when Firefox restarts, so repeat step 2 after a restart. After pulling changes, click **Reload** on the extension in the same page.
+
+To keep it installed permanently on Firefox ESR, Developer Edition or Nightly: set `xpinstall.signatures.required` to `false` in `about:config`, zip `manifest.json` and `content.js` into `overleaf-pdf-highlight.xpi`, and open that file in Firefox (or install it from `about:addons` → gear icon → **Install Add-on From File…**).
 
 ## How it works
 
