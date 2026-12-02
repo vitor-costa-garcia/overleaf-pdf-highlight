@@ -113,7 +113,17 @@ function draw() {
         const ks = m.point ? [best.k] : align(best.k, best.from, n);
         const [, i0, c0] = flat[ks[0]];
         const [last, i1, c1] = flat[ks.at(-1)];
-        for (const i of new Set(ks.map(k => flat[k][1]))) {
+        const idx = [...new Set(ks.map(k => flat[k][1]))];
+        const fill = idx.flatMap((a, n) => {
+          const b = idx[n + 1], ra = spans[a].getBoundingClientRect(), rb = b && spans[b].getBoundingClientRect();
+          const js = [];
+          for (let j = a + 1; b && j < b; j++) {
+            const r = spans[j].getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+            if (y >= Math.min(ra.top, rb.top) && y <= Math.max(ra.bottom, rb.bottom) && x >= Math.min(ra.left, rb.left) && x <= Math.max(ra.right, rb.right)) js.push(j);
+          }
+          return js;
+        });
+        for (const i of [...idx, ...fill]) {
           const t = spans[i].firstChild;
           if (!t) continue;
           const r = document.createRange();
