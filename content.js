@@ -108,11 +108,11 @@ function draw() {
       if (!boxes.length) continue;
       const w = m.words, n = w.length;
       const align = (k, from, upto) => {
-        let j = k;
-        const ks = [], s0 = size[flat[k][1]];
+        let j = k, s0 = size[flat[k][1]];
+        const ks = [];
         for (const x of w.slice(from, upto)) {
-          const q = flat.slice(j, j + 6).findIndex(f => f[0] === x && Math.abs(size[f[1]] / s0 - 1) < 0.15);
-          if (q >= 0) { ks.push(j + q); j += q + 1; }
+          const q = flat.slice(j, j + 6).findIndex((f, q) => f[0] === x && (q === 0 || Math.abs(size[f[1]] / s0 - 1) < 0.15));
+          if (q >= 0) { ks.push(j + q); s0 = size[flat[j + q][1]]; j += q + 1; }
         }
         return ks;
       };
