@@ -2,6 +2,12 @@
 
 A browser extension for Firefox and Chrome that highlights Overleaf review comments on the compiled PDF, not just in the code editor. Hover over highlighted text to read the comment thread.
 
+![Overleaf comments highlighted in the editor and in the compiled PDF, with the settings popup open](docs/screenshot.png)
+
+Hovering a highlight in the PDF shows the comment:
+
+![A comment shown on hover over a highlighted paragraph in the PDF](docs/hover.png)
+
 ## Setup
 
 First clone or download this repository.
