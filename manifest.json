@@ -4,6 +4,7 @@
   "version": "0.3",
   "description": "Highlights Overleaf review comments on the compiled PDF.",
   "permissions": ["storage"],
+  "host_permissions": ["https://www.overleaf.com/*"],
   "action": { "default_popup": "popup.html", "default_title": "Overleaf comments in PDF" },
   "content_scripts": [
     {
