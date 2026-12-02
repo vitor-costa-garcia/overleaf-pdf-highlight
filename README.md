@@ -23,7 +23,11 @@ The extension stays installed after Chrome restarts. After pulling changes, clic
 
 Temporary add-ons are removed when Firefox restarts, so repeat step 2 after a restart. After pulling changes, click **Reload** on the extension in the same page.
 
-To keep it installed permanently on Firefox ESR, Developer Edition or Nightly: set `xpinstall.signatures.required` to `false` in `about:config`, zip `manifest.json` and `content.js` into `overleaf-pdf-highlight.xpi`, and open that file in Firefox (or install it from `about:addons` → gear icon → **Install Add-on From File…**).
+To keep it installed permanently on Firefox ESR, Developer Edition or Nightly: set `xpinstall.signatures.required` to `false` in `about:config`, zip `manifest.json`, `content.js`, `popup.html` and `popup.js` into `overleaf-pdf-highlight.xpi`, and open that file in Firefox (or install it from `about:addons` → gear icon → **Install Add-on From File…**).
+
+## Settings
+
+Click the extension's toolbar button to turn the highlights on or off and to pick one of six highlight colours. Changes apply immediately and sync across browsers signed in to the same account.
 
 ## How it works
 

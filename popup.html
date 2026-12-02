@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { font: 13px system-ui, sans-serif; margin: 12px; width: 250px; }
+  label { display: flex; gap: 6px; align-items: center; }
+  #colors { display: flex; gap: 6px; margin-top: 12px; }
+  #colors button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #ccc; cursor: pointer; padding: 0; }
+  #colors button.on { border-color: #333; }
+</style>
+<label><input type="checkbox" id="on"> Highlight comments in PDF</label>
+<div id="colors"></div>
+<label style="margin-top: 12px"><input type="checkbox" id="tip"> Show comment on hover</label>
+<label style="margin-top: 8px">Comment text size <input type="range" id="size" min="11" max="20" style="width: 70px"> <span id="px"></span></label>
+<script src="popup.js"></script>
