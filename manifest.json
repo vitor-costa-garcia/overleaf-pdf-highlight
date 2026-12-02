@@ -1,8 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Overleaf comments in PDF",
-  "version": "0.2",
+  "version": "0.3",
   "description": "Highlights Overleaf review comments on the compiled PDF.",
+  "permissions": ["storage"],
+  "action": { "default_popup": "popup.html", "default_title": "Overleaf comments in PDF" },
   "content_scripts": [
     {
       "matches": ["https://www.overleaf.com/project/*"],

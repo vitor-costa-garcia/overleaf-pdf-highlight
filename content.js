@@ -3,10 +3,29 @@ const get = typeof content !== 'undefined' ? content.fetch.bind(content) : fetch
 const editorId = crypto.randomUUID();
 const synctex = new Map();
 const threadAt = new Map();
-const color = t => t === hovered ? '#ffd23f' : '#fff2b3';
+const color = t => t === hovered ? opts.dark : opts.light;
 let state = null;
 let marks = [];
 let hovered = null;
+let opts = { on: true, light: '#fff2b3', dark: '#ffd23f', size: 13, tip: true };
+let tipTimer;
+
+const css = document.createElement('style');
+document.head.append(css);
+
+const redraw = () => {
+  css.textContent = `
+    .ol-cm-change-c { background-color: color-mix(in srgb, ${opts.dark} 35%, transparent) !important; }
+    .ol-cm-change-highlight-c, .ol-cm-change-focus-c { background-color: color-mix(in srgb, ${opts.dark} 70%, transparent) !important; }`;
+  document.querySelectorAll('.olc-layer').forEach(e => e.remove());
+  document.querySelectorAll('[data-olc]').forEach(s => delete s.dataset.olc);
+  draw();
+};
+chrome.storage.sync.get(opts).then(o => { opts = o; redraw(); });
+chrome.storage.onChanged.addListener(ch => {
+  for (const k in ch) opts[k] = ch[k].newValue;
+  redraw();
+});
 
 const words = s => s
   .replace(/(^|[^\\])%.*$/gm, '$1')
@@ -31,7 +50,7 @@ async function load() {
   const active = c => threads[c.op.t] && !threads[c.op.t].resolved;
   threadAt.clear();
   ranges.forEach(d => (d.ranges.comments || []).forEach(c => threadAt.set(c.op.p, c.op.t)));
-  const s = b +ranges.flatMap(d => (d.ranges.comments || []).filter(active).map(c => [c.id, threads[c.op.t].messages.length])).join();
+  const s = b + ranges.flatMap(d => (d.ranges.comments || []).filter(active).map(c => [c.id, threads[c.op.t].messages.length])).join();
   if (s === state) return;
   state = s;
   const next = [];
@@ -52,11 +71,11 @@ async function load() {
     })));
   }
   marks = next;
-  document.querySelectorAll('.olc-layer').forEach(e => e.remove());
-  draw();
+  redraw();
 }
 
 function draw() {
+  if (!opts.on) return;
   for (const page of document.querySelectorAll('.pdfViewer .page')) {
     const tl = page.querySelector('.textLayer');
     if (!tl || !tl.children.length) continue;
@@ -69,7 +88,7 @@ function draw() {
     layer.n = tl.children.length;
     layer.style.cssText = 'position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply';
     tl.before(layer);
-    tl.querySelectorAll('span[title]').forEach(s => s.removeAttribute('title'));
+    tl.querySelectorAll('[data-olc]').forEach(s => delete s.dataset.olc);
 
     const [W, H] = page.getAttribute('style').match(/[\d.]+(?=px)/g).map(Number);
     const pr = page.getBoundingClientRect();
@@ -131,7 +150,7 @@ function draw() {
           r.setEnd(t, i === i1 ? c1 + last.length : t.length);
           const sr = spans[i].getBoundingClientRect();
           for (const rc of r.getClientRects()) add(rel({ left: rc.left, top: sr.top, width: rc.width, height: sr.height }), m.t);
-          spans[i].title = m.label;
+          spans[i].dataset.olc = m.label;
         }
       } else {
         for (const b of boxes) add({ x: b.h / W, y: (b.v - b.height) / H, w: b.width / W, h: b.height / H }, m.t);
@@ -146,13 +165,28 @@ new MutationObserver(() => {
   timer = setTimeout(draw, 300);
 }).observe(document.body, { childList: true, subtree: true });
 
+const tip = document.createElement('div');
+tip.style.cssText = 'position:fixed;z-index:9999;max-width:360px;padding:6px 8px;border-radius:4px;background:#333;color:#fff;white-space:pre-wrap;pointer-events:none;display:none';
+document.body.append(tip);
+
 document.addEventListener('mouseover', e => {
+  const s = e.target.closest?.('[data-olc]');
+  clearTimeout(tipTimer);
+  tip.style.display = 'none';
+  if (s && opts.tip) tipTimer = setTimeout(() => {
+    tip.textContent = s.dataset.olc;
+    tip.style.fontSize = opts.size + 'px';
+    tip.style.display = '';
+    tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top = Math.min(e.clientY + 12, innerHeight - tip.offsetHeight - 8) + 'px';
+  }, 600);
+
   const card = e.target.closest?.('.review-panel-entry-comment');
   const t = card ? threadAt.get(+card.dataset.pos) : null;
   if (t === hovered) return;
   hovered = t;
   document.querySelectorAll('.olc-layer div').forEach(d => d.style.background = color(d.dataset.t));
-});
+}, true);
 
 (async function poll() {
   await load().catch(() => {});
