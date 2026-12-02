@@ -2,8 +2,11 @@ const project = location.pathname.split('/')[2];
 const get = typeof content !== 'undefined' ? content.fetch.bind(content) : fetch;
 const editorId = crypto.randomUUID();
 const synctex = new Map();
+const threadAt = new Map();
+const color = t => t === hovered ? '#ffd23f' : '#fff2b3';
 let state = null;
 let marks = [];
+let hovered = null;
 
 const words = s => s
   .replace(/(^|[^\\])%.*$/gm, '$1')
@@ -26,7 +29,9 @@ async function load() {
   const b = url.pathname.split('/build/')[1].split('/')[0];
   const [ranges, threads] = await Promise.all(['ranges', 'threads'].map(p => get(`/project/${project}/${p}`).then(r => r.json())));
   const active = c => threads[c.op.t] && !threads[c.op.t].resolved;
-  const s = b + ranges.flatMap(d => (d.ranges.comments || []).filter(active).map(c => [c.id, threads[c.op.t].messages.length])).join();
+  threadAt.clear();
+  ranges.forEach(d => (d.ranges.comments || []).forEach(c => threadAt.set(c.op.p, c.op.t)));
+  const s = b +ranges.flatMap(d => (d.ranges.comments || []).filter(active).map(c => [c.id, threads[c.op.t].messages.length])).join();
   if (s === state) return;
   state = s;
   const next = [];
@@ -43,7 +48,7 @@ async function load() {
         return synctex.get(u);
       }))).flat();
       const label = threads[op.t].messages.map(m => `${m.user.first_name}: ${m.content}`).join('\n');
-      return { boxes, words: words(op.c || text.slice(op.p, op.p + 60)), point: !op.c, label };
+      return { boxes, words: words(op.c || text.slice(op.p, op.p + 60)), point: !op.c, label, t: op.t };
     })));
   }
   marks = next;
@@ -69,9 +74,10 @@ function draw() {
     const [W, H] = page.getAttribute('style').match(/[\d.]+(?=px)/g).map(Number);
     const pr = page.getBoundingClientRect();
     const rel = r => ({ x: (r.left - pr.left) / pr.width, y: (r.top - pr.top) / pr.height, w: r.width / pr.width, h: r.height / pr.height });
-    const add = p => {
+    const add = (p, t) => {
       const d = document.createElement('div');
-      d.style.cssText = `position:absolute;left:${p.x * 100}%;top:${p.y * 100}%;width:${p.w * 100}%;height:${p.h * 100}%;background:#ffe066`;
+      d.dataset.t = t;
+      d.style.cssText = `position:absolute;left:${p.x * 100}%;top:${p.y * 100}%;width:${p.w * 100}%;height:${p.h * 100}%;background:${color(t)}`;
       layer.append(d);
     };
     const spans = [...tl.querySelectorAll('span')].filter(s => !s.children.length);
@@ -114,11 +120,11 @@ function draw() {
           r.setStart(t, i === i0 ? c0 : 0);
           r.setEnd(t, i === i1 ? c1 + last.length : t.length);
           const sr = spans[i].getBoundingClientRect();
-          for (const rc of r.getClientRects()) add(rel({ left: rc.left, top: sr.top, width: rc.width, height: sr.height }));
+          for (const rc of r.getClientRects()) add(rel({ left: rc.left, top: sr.top, width: rc.width, height: sr.height }), m.t);
           spans[i].title = m.label;
         }
       } else {
-        for (const b of boxes) add({ x: b.h / W, y: (b.v - b.height) / H, w: b.width / W, h: b.height / H });
+        for (const b of boxes) add({ x: b.h / W, y: (b.v - b.height) / H, w: b.width / W, h: b.height / H }, m.t);
       }
     }
   }
@@ -129,6 +135,14 @@ new MutationObserver(() => {
   clearTimeout(timer);
   timer = setTimeout(draw, 300);
 }).observe(document.body, { childList: true, subtree: true });
+
+document.addEventListener('mouseover', e => {
+  const card = e.target.closest?.('.review-panel-entry-comment');
+  const t = card ? threadAt.get(+card.dataset.pos) : null;
+  if (t === hovered) return;
+  hovered = t;
+  document.querySelectorAll('.olc-layer div').forEach(d => d.style.background = color(d.dataset.t));
+});
 
 (async function poll() {
   await load().catch(() => {});
