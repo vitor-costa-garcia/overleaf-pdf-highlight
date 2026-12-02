@@ -1,7 +1,8 @@
 const project = location.pathname.split('/')[2];
 const get = typeof content !== 'undefined' ? content.fetch.bind(content) : fetch;
 const editorId = crypto.randomUUID();
-let build = null;
+const synctex = new Map();
+let state = null;
 let marks = [];
 
 const words = s => s
@@ -23,20 +24,23 @@ async function load() {
   if (!a) return;
   const url = new URL(a.href);
   const b = url.pathname.split('/build/')[1].split('/')[0];
-  if (b === build) return;
-  build = b;
   const [ranges, threads] = await Promise.all(['ranges', 'threads'].map(p => get(`/project/${project}/${p}`).then(r => r.json())));
+  const active = c => threads[c.op.t] && !threads[c.op.t].resolved;
+  const s = b + ranges.flatMap(d => (d.ranges.comments || []).filter(active).map(c => [c.id, threads[c.op.t].messages.length])).join();
+  if (s === state) return;
+  state = s;
   const next = [];
   for (const doc of ranges) {
-    const comments = (doc.ranges.comments || []).filter(c => threads[c.op.t] && !threads[c.op.t].resolved);
+    const comments = (doc.ranges.comments || []).filter(active);
     const path = pathOf(doc.id);
     if (!comments.length || !path) continue;
     const text = await get(`/Project/${project}/doc/${doc.id}/download`).then(r => r.text());
     next.push(...await Promise.all(comments.map(async ({ op }) => {
-      const boxes = (await Promise.all([...new Set([op.p, op.p + op.c.length])].map(async i => {
+      const boxes = (await Promise.all([...new Set([op.p, op.p + op.c.length])].map(i => {
         const before = text.slice(0, i).split('\n');
-        const r = await get(`/project/${project}/sync/code?file=${encodeURIComponent(path)}&line=${before.length}&column=${before.at(-1).length}&buildId=${b}&clsiserverid=${url.searchParams.get('clsiserverid')}&editorId=${editorId}`);
-        return r.ok ? (await r.json()).pdf : [];
+        const u = `/project/${project}/sync/code?file=${encodeURIComponent(path)}&line=${before.length}&column=${before.at(-1).length}&buildId=${b}&clsiserverid=${url.searchParams.get('clsiserverid')}&editorId=${editorId}`;
+        if (!synctex.has(u)) synctex.set(u, get(u).then(r => r.ok ? r.json().then(j => j.pdf) : []));
+        return synctex.get(u);
       }))).flat();
       const label = threads[op.t].messages.map(m => `${m.user.first_name}: ${m.content}`).join('\n');
       return { boxes, words: words(op.c || text.slice(op.p, op.p + 60)), point: !op.c, label };
@@ -60,6 +64,7 @@ function draw() {
     layer.n = tl.children.length;
     layer.style.cssText = 'position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply';
     tl.before(layer);
+    tl.querySelectorAll('span[title]').forEach(s => s.removeAttribute('title'));
 
     const [W, H] = page.getAttribute('style').match(/[\d.]+(?=px)/g).map(Number);
     const pr = page.getBoundingClientRect();
@@ -122,5 +127,10 @@ function draw() {
 let timer;
 new MutationObserver(() => {
   clearTimeout(timer);
-  timer = setTimeout(() => { load(); draw(); }, 300);
+  timer = setTimeout(draw, 300);
 }).observe(document.body, { childList: true, subtree: true });
+
+(async function poll() {
+  await load().catch(() => {});
+  setTimeout(poll, 3000);
+})();
